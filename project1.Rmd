@@ -1,0 +1,339 @@
+---
+title: "regression1"
+author: "Sina Almasi"
+date: "2025-04-16"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(tidyr)
+library(tidyverse)
+library(dplyr)
+library(ggplot2)
+library(ggcorrplot)
+library(caret)
+library(coefplot)
+library(olsrr)
+library(RODBC)
+library(readxl)
+library(writexl)  # Load the package
+
+
+```
+
+```{r}
+setwd("D:/Uni/Regression/project/")
+
+monthlyData <- list()
+yearNumber <- list("00","01","02","03") # 99 omited
+monthNumber <- list("01","02","03","04","05","06","07","08","09","10","11","12")
+
+#A <- read_excel(file.path(paste("AzarbayjanSharghi_26_","99","_","01", , sep=""),"ABC.xlsx")
+
+c <- 0
+
+for(x in yearNumber){
+  for (y in monthNumber){
+    
+    path1 <- paste(x,"/AzarbayjanSharghi_26_",x,"_",y , sep="")
+    file.list <- list.files(path = path1 , pattern = "\\.xlsx$", full.names = TRUE)
+    df_list <- lapply(file.list, read_excel)
+    #print(length(df_list))
+    
+    c <- c + 1
+    
+    #slkgns?gS
+    
+    monthData <- list()
+    mehvar <- list()
+    for (i in 1:length(df_list)){
+      
+
+      names(df_list[[i]])[6] = "countedPass"
+      names(df_list[[i]])[16] = "totalPass"
+      names(df_list[[i]])[13] = "speedLimitExceed"
+      mehvar[1] <- df_list[[i]][[1]][1]
+
+      model <- lm(speedLimitExceed ~ countedPass, data = df_list[[i]])
+      model_summary <- summary(model)
+      coefficient <- as.numeric(coef(model)[2])
+      p_value <- model_summary$coefficients[2, 4]
+      
+      if (x=="03" && y=="03"){
+    xx <- ggplot(df_list[[i]], aes(x = countedPass, y = speedLimitExceed)) +
+  # Data points
+  geom_point(color = "blue") +
+  # Regression line (no confidence band)
+  geom_smooth(method = "lm", se = FALSE, color = "red") +
+  # Equation and p-value annotation
+  annotate(
+    "text",
+    x = min(df_list[[i]]$countedPass),
+    y = max(df_list[[i]]$speedLimitExceed),
+    label = paste(
+      "Slope =", round(coefficient, 3),
+      "\nP =", format.pval(p_value, digits = 3)
+    ),
+    hjust = 0, vjust = 1, # Align text to top-left
+    color = "darkred"
+  ) +
+  # Labels and theme
+  labs(
+    title = "Regression: Speed Limit Exceeded vs. Counted Pass",
+    x = "Counted Pass",
+    y = "Speed Limit Exceeded"
+  ) +
+  theme_minimal()
+      #print(as.numeric(coefficient))
+      print(xx)
+      }
+      
+      
+      
+      infraction <- 0
+      allPass <- as.numeric(0)
+      daysCount <- 0
+      
+      for(o in 1:length(df_list[[i]]$speedLimitExceed)){
+        
+        if (is.na(df_list[[i]]$totalPass[o])){
+          if(df_list[[i]][[5]][o] >= 1080){
+            df_list[[i]]$totalPass[o] <- df_list[[i]]$countedPass[o]
+          }else{
+            df_list[[i]]$totalPass[o] <- 0
+            df_list[[i]]$speedLimitExceed[o] <- 0
+          }
+        }
+
+        
+        
+        if (df_list[[i]][[5]][o] < 1080){
+          
+          if ( (abs(coefficient) >= 0.1)  && (p_value <= 0.05 & !is.na(p_value)) )
+            infraction <- infraction +  floor(coefficient*df_list[[i]][[16]][o])
+          else
+            infraction <- infraction + df_list[[i]][[13]][o]
+        } else {
+            infraction <- infraction + df_list[[i]][[13]][o]
+        }
+        
+      }
+      
+      for(z in 1:length(df_list[[i]]$totalPass)){
+        if (is.na(df_list[[i]]$totalPass[z]) && df_list[[i]][[5]][z] >= 1080){
+          allPass <- allPass + as.numeric(df_list[[i]]$countedPass[z])
+        } else {
+          allPass <- allPass + as.numeric(df_list[[i]]$totalPass[z])
+        }
+        if (df_list[[i]]$totalPass[z] != 0)
+          daysCount <- daysCount + 1
+          
+      }
+      
+      mehvar[2] <- infraction
+      mehvar[3] <- allPass
+      mehvar[4] <- daysCount
+      mehvar[5] <- df_list[[i]][[2]][1]
+
+      
+      monthData[[i]] <- mehvar
+      
+  
+      #trespassData[i] <- a/tPass
+
+      
+#      model <- lm(speedLimitExceed ~)
+      
+
+    }
+    
+    monthlyData[[c]] <- monthData
+    
+#slkgns?gS
+    
+    
+    
+    
+    
+  }
+}
+
+
+```
+
+
+```{r}
+
+counter <- 0
+sumData <- list()
+recorded <- FALSE
+
+for (x in 1:48) {
+  for (i in 1:length(monthlyData[[x]])) {
+    current_item <- monthlyData[[x]][[i]]
+    current_key <- current_item[[1]]  # Get the first element as key
+    
+    recorded <- FALSE
+    
+    # Only check existing sumData if it's not empty
+    if (length(sumData) > 0) {
+      for (j in 1:length(sumData)) {
+        sum_key <- sumData[[j]][[1]]
+        
+        # Compare keys safely
+        if (identical(current_key, sum_key)) {
+          sumData[[j]][[2]] <- sumData[[j]][[2]] + current_item[[2]]
+          sumData[[j]][[3]] <- sumData[[j]][[3]] + current_item[[3]]
+          sumData[[j]][[4]] <- sumData[[j]][[4]] + current_item[[4]]
+          recorded <- TRUE
+          break
+        }
+      }
+    }
+    
+    if (!recorded) {
+      counter <- counter + 1
+      sumData[[counter]] <- current_item
+    }
+  }
+}
+
+```
+
+```{r}
+
+# Compute the ratio for each element
+sortedRoad1 <- sumData
+ratios <- sapply(sortedRoad1, function(x) x[[2]] / x[[4]])
+#print(ratios)
+
+# Sort in decreasing order
+sortedRoad1 <- sortedRoad1[order(ratios, decreasing = TRUE)]
+
+
+# Compute the ratio for each element
+sortedRoad2 <- sumData
+ratios <- sapply(sortedRoad2, function(x) x[[2]] / x[[3]])
+#print(ratios)
+
+# Sort in decreasing order
+sortedRoad2 <- sortedRoad2[order(ratios, decreasing = TRUE)]
+
+
+```
+
+
+
+
+```{r}
+#install.packages("writexl")  # Lightweight package for writing Excel files
+# OR
+#install.packages("openxlsx") # More advanced Excel manipulation
+
+# Extract data for sortedRoad1 (Infractions / Days)
+road_names1 <- sapply(sortedRoad1, function(x) x[[5]])
+road_codes1 <- sapply(sortedRoad1, function(x) x[[1]])
+infractions1 <- sapply(sortedRoad1, function(x) x[[2]])
+days1 <- sapply(sortedRoad1, function(x) x[[4]])
+ratios1 <- sapply(sortedRoad1, function(x) x[[2]] / x[[4]])
+dailyprofit1 <- sapply(sortedRoad1, function(x) 226 * x[[2]] / x[[4]])
+
+# Create a data frame
+sorted_df1 <- data.frame(
+  Road = road_names1,
+  Road_Code = road_codes1,
+  Infractions = infractions1,
+  Days = days1,
+  Ratio_InfractionsPerDay = ratios1,
+  daily_profit = dailyprofit1
+)
+
+# Extract data for sortedRoad2 (Infractions / Length)
+road_names2 <- sapply(sortedRoad2, function(x) x[[5]])
+road_codes2 <- sapply(sortedRoad2, function(x) x[[1]])
+infractions2 <- sapply(sortedRoad2, function(x) x[[2]])
+lengths2 <- sapply(sortedRoad2, function(x) x[[3]])
+ratios2 <- sapply(sortedRoad2, function(x) x[[2]] / x[[3]])
+dailyprofit2 <- sapply(sortedRoad1, function(x) 226 * x[[2]] / x[[4]])
+
+
+# Create a data frame
+sorted_df2 <- data.frame(
+    Road = road_names2,
+  Road_Code = road_codes2,
+  Infractions = infractions2,
+  Length = lengths2,
+  Ratio_InfractionsPerPass = ratios2,
+    daily_profit = dailyprofit2
+
+)
+
+# Save to Excel (two sheets in one file)
+write_xlsx(
+  list(
+    "InfractionsPerDay" = sorted_df1,
+    "InfractionsPerPass" = sorted_df2
+  ),
+  path = "Sorted_Roads_Analysis.xlsx"
+)
+
+# Alternative (using openxlsx for more formatting options)
+# library(openxlsx)
+# wb <- createWorkbook()
+# addWorksheet(wb, "InfractionsPerDay")
+# writeData(wb, "InfractionsPerDay", sorted_df1)
+# addWorksheet(wb, "InfractionsPerLength")
+# writeData(wb, "InfractionsPerLength", sorted_df2)
+# saveWorkbook(wb, "Sorted_Roads_Analysis.xlsx", overwrite = TRUE)
+
+
+```
+
+```{r}
+# Plot for sortedRoad1 (Infractions / Days)
+road_names1 <- sapply(sortedRoad1, function(x) x[[1]])
+ratios1 <- sapply(sortedRoad1, function(x) x[[2]] / x[[4]])
+top_roads1 <- head(road_names1, 20)
+top_ratios1 <- head(ratios1, 20)
+
+barplot(top_ratios1, 
+        names.arg = top_roads1,
+        las = 2, cex.names = 0.7, col = "skyblue",
+        main = "Top Roads by Infractions per Day",
+        ylab = "Infractions / Day", xlab = "Road Names")
+
+# Plot for sortedRoad2 (Infractions / Length)
+road_names2 <- sapply(sortedRoad2, function(x) x[[1]])
+ratios2 <- sapply(sortedRoad2, function(x) x[[2]] / x[[3]])
+top_roads2 <- head(road_names2, 20)
+top_ratios2 <- head(ratios2, 20)
+
+barplot(top_ratios2, 
+        names.arg = top_roads2,
+        las = 2, cex.names = 0.7, col = "lightgreen",
+        main = "Top Roads by Infractions per Pass",
+        ylab = "Infractions / Pass", xlab = "Road Names")
+```
+
+```{r}
+
+top20Roads <- list()
+percent <- 20/100
+top20infractionPerDay <- 0.0
+ticketFee <- 226000    #TODO
+for (i in 1:floor(percent*length(sortedRoad1)) ){
+top20Roads[i] <- sortedRoad1[[i]][[5]]
+top20infractionPerDay <- top20infractionPerDay + sortedRoad1[[i]][[2]]/sortedRoad1[[i]][[4]]
+}
+
+top20infractionPerDay
+dailyIncome <- ticketFee*top20infractionPerDay
+dailyIncome
+top20Roads
+
+```
+
